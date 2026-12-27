@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Costilla County Road Map</title>
+<meta name="description" content="The phone version of the printed Costilla County map book.">
+<meta name="theme-color" content="#b8860b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Road Map">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+  html, body { height: 100%; margin: 0; }
+  body { display: flex; flex-direction: column; height: 100dvh; background: #b8860b; color: #111;
+         font: 16px/1.4 system-ui, -apple-system, Roboto, sans-serif; padding-top: env(safe-area-inset-top); box-sizing: border-box; }
+  #map { flex: 1; width: 100%; min-height: 0; border: 0; background: #fff; }
+  #foot { height: env(safe-area-inset-bottom); background: #706d6d; }
+  #add { display: flex; gap: 12px; align-items: center; padding: 10px 12px; background: #003366; color: #fff; }
+  #add img { width: 48px; height: 48px; border-radius: 11px; flex: none; }
+  #add div { flex: 1; }
+  #add p { margin: 2px 0 0; }
+  #add svg { width: 15px; height: 18px; vertical-align: -3px; }
+  button { font: 600 16px/1 system-ui, -apple-system, Roboto, sans-serif; min-height: 44px; border: 0; border-radius: 8px; padding: 0 16px; background: #f2b41b; color: #111; flex: none; }
+  #no { background: none; color: #fff; padding: 0 10px; }
+  button:focus-visible { outline: 3px solid #fff; outline-offset: -3px; }
+  #off { flex: 1; background: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 24px; }
+  #off img { width: 96px; border-radius: 22px; }
+  #off h1 { font-size: 22px; margin: 18px 0 6px; } #off p { margin: 0 0 20px; max-width: 30ch; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<section id="add" hidden aria-label="Add this app to your phone">
+  <img src="icon-192.png" alt="">
+  <div><strong>Add Road Map to your phone</strong><p id="how" hidden></p></div>
+  <button id="yes" hidden>Install</button>
+  <button id="no" aria-label="Hide this message">✕</button>
+</section>
+<iframe id="map" title="Costilla County Road Map" allow="geolocation *; clipboard-write *; web-share *; fullscreen *" hidden></iframe>
+<main id="off" hidden>
+  <img src="icon-192.png" alt="">
+  <h1>No signal</h1>
+  <p>The map needs cell service or Wi-Fi. It will open by itself when you are back in range.</p>
+  <button id="again">Try again</button>
+</main>
+<div id="foot"></div>
+<script>
+const $ = id => document.getElementById(id);
+const URL_MAP = 'https://www.arcgis.com/apps/instant/sidebar/index.html?appid=7e6bbab7fbb849c88150c02e1e7b2a80';
+
+// The map. Once it has opened, losing signal leaves it on screen.
+let opened = false;
+function view(map) { $('map').hidden = !map; $('off').hidden = map; }
+async function openMap() {
+  if (opened) return;
+  if (navigator.onLine && !$('map').src) { $('map').src = URL_MAP; view(true); }
+  try {                                   // a phone can show bars with nothing getting through
+    await fetch('https://www.arcgis.com/sharing/rest?f=json', { mode: 'no-cors', cache: 'no-store' });
+    if (opened) return;
+    opened = true;
+    if (!$('map').src) $('map').src = URL_MAP;
+    view(true);
+  } catch (e) {
+    if (!opened) { $('map').removeAttribute('src'); view(false); }
+  }
+}
+$('again').onclick = openMap;
+addEventListener('online', openMap);
+setInterval(openMap, 15000);
+openMap();
+
+// The "add to your phone" bar. Not shown once the app is opened from its own icon.
+const installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const android = /Android/.test(navigator.userAgent);
+let hide = false, ask = null;
+try { hide = sessionStorage.getItem('hideAdd') === '1'; } catch (e) {}
+const SHARE = '<svg role="img" aria-label="Share" viewBox="0 0 15 18" fill="none" stroke="#f2b41b" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 6.5H2v10h11v-10h-2.5M7.5 11.5v-10M4.5 4.2l3-3 3 3"/></svg>';
+function show(text) {
+  if (installed || hide) return;
+  $('how').innerHTML = text || ''; $('how').hidden = !text; $('yes').hidden = !!text; $('add').hidden = false;
+}
+if (ios) {
+  const safari = /Version\/[\d.]+.*Safari/.test(navigator.userAgent) && !/CriOS|FxiOS|EdgiOS|GSA/.test(navigator.userAgent);
+  show(safari ? 'Tap Safari’s Share button ' + SHARE + ' (or the three dots, then Share). Scroll down to <b>Add to Home Screen</b>.'
+              : 'Open this page in <b>Safari</b> first. Then tap Share ' + SHARE + ' and <b>Add to Home Screen</b>.');
+} else if (android) {
+  setTimeout(() => { if (!ask) show('Tap the browser menu, then <b>Add to Home screen</b> or <b>Install</b>.'); }, 6000);
+}
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); ask = e; show(''); });
+$('yes').onclick = async () => { if (!ask) return; ask.prompt(); const c = await ask.userChoice; ask = null; $('add').hidden = true; };
+$('no').onclick = () => { hide = true; $('add').hidden = true; try { sessionStorage.setItem('hideAdd', '1'); } catch (e) {} };
+addEventListener('appinstalled', () => { hide = true; $('add').hidden = true; });
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
